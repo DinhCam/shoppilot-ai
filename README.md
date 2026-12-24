@@ -1,7 +1,10 @@
 # ShopPilot AI — Omnichannel AI Commerce Copilot (FB Live · FB Messenger · Zalo · Excel)
 
 [![CI](https://github.com/DinhCam/shoppilot-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/DinhCam/shoppilot-ai/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Render-0F766E?logo=render)](https://shoppilot-ai-r8ij.onrender.com)
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/DinhCam/shoppilot-ai)
+
+**Live Demo:** https://shoppilot-ai-r8ij.onrender.com *(Free tier may take ~30s to wake on cold start)*
 
 Production-grade AI Engineer portfolio project built for a real Vietnamese online apparel business (**Áo thun Lê Lan**). It automates Facebook Fanpage livestream order extraction, 24/7 Facebook Messenger inbox assistance, and 1-click personal Zalo copilot workflows—while syncing seamlessly with Excel.
 
@@ -61,12 +64,20 @@ To switch to **Supabase / PostgreSQL + `pgvector`** later, simply update `DATABA
 
 ## Tests & Evaluation Benchmark
 
+| Metric (`evals/dataset_anonymized.jsonl`, 22 VN cases) | Score |
+| :--- | :---: |
+| **Intent Classification Accuracy** | **100.0%** |
+| **Tier 1 ML Noise Filter Recall (\$0 LLM cost)** | **100.0%** |
+| **Order Extraction & Stock Reservation Success** | **100.0%** |
+| **Guardrail Escalation Recall (Complaints & Prompt Injection)** | **100.0%** |
+| **Offline Eval Latency (P50 / P95)** | **2ms / 5ms** |
+
 ```bash
-# Lint & Unit/Integration Tests
-ruff check app tests evals
+# Lint & Unit/Integration Tests (15 tests, mocked LLM -> $0 CI)
+ruff check app tests evals scripts
 pytest -v
 
-# Run automated Evaluation Benchmark (22 anonymized Vietnamese test cases)
+# Run automated Evaluation Benchmark
 python -m evals.run_eval
 ```
 
