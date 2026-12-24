@@ -7,7 +7,17 @@ import pytest
 
 from app.ai.orchestrator import process_incoming_message
 from app.core.security import mask_pii, verify_meta_signature
+from app.db.session import normalize_database_url
 from app.schemas.domain import ChannelType, UnifiedMessage
+
+
+def test_supabase_database_url_normalization():
+    url, args = normalize_database_url(
+        "postgresql://postgres.abc:pass@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require"
+    )
+    assert url.startswith("postgresql+asyncpg://")
+    assert "sslmode" not in url
+    assert args.get("ssl") == "require"
 
 
 def test_pii_masking_hides_vn_phone_numbers():
