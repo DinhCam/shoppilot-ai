@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: shoppilot-ai
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_AGENT_MODEL
+        value: gemini-3.5-flash-lite
+      - key: DATABASE_URL
+        sync: false
+      - key: FB_VERIFY_TOKEN
+        value: shoppilot_lelan_verify_2026
