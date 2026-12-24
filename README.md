@@ -1,5 +1,8 @@
 # ShopPilot AI — Omnichannel AI Commerce Copilot (FB Live · FB Messenger · Zalo · Excel)
 
+[![CI](https://github.com/DinhCam/shoppilot-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/DinhCam/shoppilot-ai/actions/workflows/ci.yml)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/DinhCam/shoppilot-ai)
+
 Production-grade AI Engineer portfolio project built for a real Vietnamese online apparel business (**Áo thun Lê Lan**). It automates Facebook Fanpage livestream order extraction, 24/7 Facebook Messenger inbox assistance, and 1-click personal Zalo copilot workflows—while syncing seamlessly with Excel.
 
 ## Architecture

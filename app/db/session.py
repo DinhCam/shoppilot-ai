@@ -17,7 +17,7 @@ class Base(DeclarativeBase):
 
 def normalize_database_url(database_url: str) -> tuple[str, dict]:
     """Normalize SQLite/PostgreSQL URLs and translate sslmode for asyncpg (Supabase/Neon ready)."""
-    url = (database_url or "").strip()
+    url = (database_url or "").strip() or "sqlite+aiosqlite:///./shoppilot.db"
     if url.startswith("sqlite"):
         return url, {"check_same_thread": False}
 

@@ -11,6 +11,6 @@ services:
       - key: GEMINI_AGENT_MODEL
         value: gemini-3.5-flash-lite
       - key: DATABASE_URL
-        sync: false
+        value: sqlite+aiosqlite:///./shoppilot.db
       - key: FB_VERIFY_TOKEN
         value: shoppilot_lelan_verify_2026
