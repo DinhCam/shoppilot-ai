@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShopPilot AI — {{ shop_name }}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --accent: #1d4ed8;
+    }
+
+    /* Accessible responsive data table with sticky headers & mobile card stacking */
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      max-block-size: min(560px, 75vh);
+      container-type: inline-size;
+      border-radius: 0.75rem;
+      border: 1px solid #e2e8f0;
+      background: #ffffff;
+    }
+
+    .sp-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 0.9rem;
+    }
+
+    .sp-table thead {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2;
+      background: #f8fafc;
+    }
+
+    .sp-table th,
+    .sp-table td {
+      padding: 0.75rem 0.9rem;
+      text-align: left;
+      border-bottom: 1px solid #e2e8f0;
+      vertical-align: top;
+    }
+
+    .sp-table tbody th {
+      position: sticky;
+      inset-inline-start: 0;
+      background: #ffffff;
+      font-weight: 600;
+    }
+
+    @container (width < 600px) {
+      .sp-table,
+      .sp-table thead,
+      .sp-table tbody,
+      .sp-table tr,
+      .sp-table th,
+      .sp-table td {
+        display: block;
+      }
+
+      .sp-table thead {
+        display: none;
+      }
+
+      .sp-table tr {
+        margin-block-end: 0.9rem;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.5rem;
+        overflow: hidden;
+      }
+
+      .sp-table tbody th {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 2;
+        background: #f1f5f9;
+      }
+
+      .sp-table td::before {
+        content: attr(data-label) ": ";
+        font-weight: 600;
+        color: #475569;
+      }
+    }
+
+    /* Single-row horizontal scrollable navigation with underline indicator (WCAG 1.4.1) */
+    .nav-scroller {
+      display: flex;
+      gap: 0.25rem;
+      overflow-x: auto;
+      scroll-snap-type: inline proximity;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .nav-item {
+      position: relative;
+      flex: none;
+      scroll-snap-align: start;
+      padding: 0.75rem 1rem;
+      font-size: 0.92rem;
+      font-weight: 500;
+      color: #475569;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .nav-item:hover {
+      color: #0f172a;
+    }
+
+    .nav-item[aria-current="page"] {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .nav-item[aria-current="page"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      border-block-end: 3px solid var(--accent);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen">
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4">
+      <div class="flex flex-wrap items-center justify-between gap-3 py-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-lg bg-blue-700 text-white font-bold flex items-center justify-center">
+            LL
+          </div>
+          <div>
+            <h1 class="text-base sm:text-lg font-bold leading-tight">ShopPilot AI — {{ shop_name }}</h1>
+            <p class="text-xs text-slate-500">FB Live · FB Messenger · Trợ lý Zalo 1 chạm · Excel</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 text-xs">
+          {% if gemini_live %}
+            <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
+              Gemini API: Đang hoạt động
+            </span>
+          {% else %}
+            <span class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-medium" title="Thêm GEMINI_API_KEY vào file .env để bật Gemini thật">
+              Chế độ Demo Local (0đ)
+            </span>
+          {% endif %}
+          <a href="/api/excel/export-orders" class="px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-medium">
+            Xuất Excel đơn hàng
+          </a>
+        </div>
+      </div>
+
+      <nav class="nav-scroller border-t border-slate-100" aria-label="Điều hướng chính">
+        <a href="/?tab=live" class="nav-item" {% if active_tab == 'live' %}aria-current="page"{% endif %}>
+          1. Chốt đơn Live FB
+        </a>
+        <a href="/?tab=zalo" class="nav-item" {% if active_tab == 'zalo' %}aria-current="page"{% endif %}>
+          2. Trợ lý Zalo (1 chạm)
+        </a>
+        <a href="/?tab=messenger" class="nav-item" {% if active_tab == 'messenger' %}aria-current="page"{% endif %}>
+          3. Inbox Fanpage
+        </a>
+        <a href="/?tab=inventory" class="nav-item" {% if active_tab == 'inventory' %}aria-current="page"{% endif %}>
+          4. Kho áo & Excel
+        </a>
+        <a href="/?tab=approvals" class="nav-item" {% if active_tab == 'approvals' %}aria-current="page"{% endif %}>
+          5. Cần cô duyệt
+          {% if approval_count > 0 %}
+            <span class="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-rose-600 text-white">{{ approval_count }}</span>
+          {% endif %}
+        </a>
+        <a href="/?tab=metrics" class="nav-item" {% if active_tab == 'metrics' %}aria-current="page"{% endif %}>
+          6. AI Metrics & Cost
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6">
+    {% block content %}{% endblock %}
+  </main>
+
+  <script>
+    async function postAction(url) {
+      const res = await fetch(url, { method: 'POST' });
+      if (res.ok) {
+        window.location.reload();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err.detail || 'Có lỗi xảy ra, vui lòng thử lại.');
+      }
+    }
+
+    function copyText(elementId, btn) {
+      const el = document.getElementById(elementId);
+      if (!el) return;
+      navigator.clipboard.writeText(el.value || el.innerText).then(() => {
+        const old = btn.innerText;
+        btn.innerText = 'Đã copy! Dán qua Zalo ngay';
+        setTimeout(() => (btn.innerText = old), 1800);
+      });
+    }
+  </script>
+</body>
+</html>

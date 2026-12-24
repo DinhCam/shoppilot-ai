@@ -1,0 +1,473 @@
+{% extends "base.html" %}
+{% block content %}
+
+<!-- Summary KPI strip -->
+<section class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6" aria-label="Tổng quan nhanh">
+  <div class="bg-white rounded-xl border border-slate-200 p-4">
+    <p class="text-xs text-slate-500">Đơn đang hoạt động</p>
+    <p class="text-2xl font-bold text-slate-900 mt-1">{{ metrics.active_orders }}</p>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-4">
+    <p class="text-xs text-slate-500">Doanh thu tạm tính</p>
+    <p class="text-2xl font-bold text-emerald-700 mt-1">{{ "{:,}".format(metrics.revenue_vnd) }}đ</p>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-4">
+    <p class="text-xs text-slate-500">Comment rác lọc bằng ML (0đ)</p>
+    <p class="text-2xl font-bold text-blue-700 mt-1">{{ metrics.ml_filtered_pct }}%</p>
+  </div>
+  <div class="bg-white rounded-xl border border-slate-200 p-4">
+    <p class="text-xs text-slate-500">Độ trễ trung bình / P95</p>
+    <p class="text-2xl font-bold text-slate-900 mt-1">{{ metrics.avg_latency_ms }}ms <span class="text-sm font-normal text-slate-500">/ {{ metrics.p95_latency_ms }}ms</span></p>
+  </div>
+</section>
+
+{% if active_tab == 'live' %}
+<!-- TAB 1: FACEBOOK LIVE ORDER EXTRACTION & SIMULATOR -->
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+  <section class="bg-white rounded-xl border border-slate-200 p-5">
+    <h2 class="font-bold text-base mb-1">Giả lập Comment Livestream FB</h2>
+    <p class="text-xs text-slate-500 mb-4">Thử nhập comment tiếng Việt viết tắt/teencode để xem ML Filter + AI chốt đơn & tạo Private Reply tự động.</p>
+
+    <form id="live-sim-form" class="space-y-3">
+      <div>
+        <label for="live-name" class="block text-xs font-medium text-slate-700 mb-1">Tên Facebook khách</label>
+        <input id="live-name" type="text" value="Chị Thu Hà" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+      </div>
+      <div>
+        <label for="live-uid" class="block text-xs font-medium text-slate-700 mb-1">FB User ID (để gom dồn đơn)</label>
+        <input id="live-uid" type="text" value="fb_thuha_01" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+      </div>
+      <div>
+        <label for="live-text" class="block text-xs font-medium text-slate-700 mb-1">Nội dung comment</label>
+        <textarea id="live-text" rows="3" required placeholder="VD: chot AT05 2 den sz L" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">chot AT05 1 den sz L</textarea>
+      </div>
+      <div class="flex flex-wrap gap-1.5 text-xs">
+        <button type="button" onclick="setLiveSample('dep qua co oi tim tim')" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200">Test lọc rác (0đ)</button>
+        <button type="button" onclick="setLiveSample('AT01 2 trang M 0912345678')" class="px-2 py-1 rounded bg-blue-50 text-blue-700 hover:bg-blue-100">Chốt có SĐT</button>
+        <button type="button" onclick="setLiveSample('lay e 1 AT08 hong M')" class="px-2 py-1 rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100">Chốt thiếu SĐT</button>
+        <button type="button" onclick="setLiveSample('58kg cao 1m62 mac size gi co')" class="px-2 py-1 rounded bg-purple-50 text-purple-700 hover:bg-purple-100">Hỏi size</button>
+      </div>
+      <button type="submit" class="w-full py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-semibold text-sm">
+        Gửi comment vào AI Pipeline
+      </button>
+    </form>
+
+    <div id="live-sim-result" class="mt-4 hidden rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs space-y-1.5"></div>
+  </section>
+
+  <section class="lg:col-span-2">
+    <div class="flex items-center justify-between mb-3">
+      <h2 id="orders-table-caption" class="font-bold text-base">Danh sách đơn chốt gần nhất</h2>
+      <a href="/api/excel/export-orders" class="text-xs font-semibold text-teal-700 hover:underline">Tải Excel chốt sổ (.xlsx)</a>
+    </div>
+    <div tabindex="0" role="region" aria-labelledby="orders-table-caption" class="table-wrapper">
+      <table class="sp-table">
+        <caption class="sr-only">Danh sách đơn hàng Áo thun Lê Lan</caption>
+        <thead>
+          <tr>
+            <th>Mã đơn</th>
+            <th>Khách hàng</th>
+            <th>Sản phẩm</th>
+            <th>Tổng tiền</th>
+            <th>Trạng thái</th>
+            <th>Thao tác</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for o in orders %}
+          <tr>
+            <th>{{ o.order_code }}<div class="text-xs font-normal text-slate-400">{{ o.channel }}</div></th>
+            <td data-label="Khách hàng">
+              <div class="font-medium">{{ o.customer.name if o.customer else 'Khách' }}</div>
+              <div class="text-xs text-slate-500">{{ o.phone or 'Chưa có SĐT' }}</div>
+              {% if o.address %}<div class="text-xs text-slate-500">{{ o.address }}</div>{% endif %}
+            </td>
+            <td data-label="Sản phẩm">
+              {% for it in o.items %}
+                <div class="text-xs">{{ it.quantity }}x <strong>{{ it.product_code }}</strong> ({{ it.color }} / {{ it.size }})</div>
+              {% endfor %}
+            </td>
+            <td data-label="Tổng tiền" class="font-semibold">{{ "{:,}".format(o.total_vnd) }}đ</td>
+            <td data-label="Trạng thái">
+              {% if o.status == 'reserved' %}
+                <span class="px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-800">Giữ kho tạm</span>
+              {% elif o.status == 'confirmed' %}
+                <span class="px-2 py-0.5 rounded-full text-xs bg-blue-100 text-blue-800">Đã chốt</span>
+              {% elif o.status == 'paid' %}
+                <span class="px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-800">Đã CK</span>
+              {% else %}
+                <span class="px-2 py-0.5 rounded-full text-xs bg-slate-200 text-slate-600">Đã hủy</span>
+              {% endif %}
+            </td>
+            <td data-label="Thao tác">
+              <div class="flex flex-wrap gap-1">
+                {% if o.status == 'reserved' %}
+                  <button type="button" onclick="postAction('/api/orders/{{ o.id }}/confirm')" class="px-2 py-1 text-xs rounded bg-blue-600 text-white hover:bg-blue-700">Chốt</button>
+                {% endif %}
+                {% if o.status in ['reserved', 'confirmed'] %}
+                  <button type="button" onclick="postAction('/api/orders/{{ o.id }}/paid')" class="px-2 py-1 text-xs rounded bg-emerald-600 text-white hover:bg-emerald-700">Đã CK</button>
+                  <button type="button" onclick="postAction('/api/orders/{{ o.id }}/cancel')" class="px-2 py-1 text-xs rounded bg-rose-100 text-rose-700 hover:bg-rose-200">Hủy</button>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="6" class="text-center text-slate-500 py-8">Chưa có đơn hàng nào. Hãy thử bấm "Gửi comment vào AI Pipeline" bên trái!</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+  function setLiveSample(txt) {
+    document.getElementById('live-text').value = txt;
+  }
+
+  document.getElementById('live-sim-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const box = document.getElementById('live-sim-result');
+    box.classList.remove('hidden');
+    box.innerText = 'Đang xử lý...';
+    const res = await fetch('/api/simulate/fb-live', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customer_name: document.getElementById('live-name').value,
+        external_user_id: document.getElementById('live-uid').value,
+        text: document.getElementById('live-text').value,
+      }),
+    });
+    const data = await res.json();
+    let html = `<div><strong>Intent:</strong> ${data.intent} · <strong>Model:</strong> ${data.model_used} (${data.latency_ms}ms)</div>`;
+    if (data.skipped_by_ml_filter) {
+      html += `<div class="text-blue-700 font-medium">Đã lọc comment rác bằng ML local — tiết kiệm 100% chi phí Gemini!</div>`;
+    } else {
+      if (data.suggested_reply) html += `<div><strong>Gợi ý trả lời:</strong> ${data.suggested_reply}</div>`;
+      if (data.private_reply_text) html += `<div class="p-2 bg-emerald-50 border border-emerald-200 rounded text-emerald-900"><strong>Private Reply tự nhắn Messenger:</strong> ${data.private_reply_text}</div>`;
+      if (data.warnings && data.warnings.length) html += `<div class="text-amber-700"><strong>Lưu ý:</strong> ${data.warnings.join('; ')}</div>`;
+    }
+    box.innerHTML = html;
+    if (data.order_id) {
+      setTimeout(() => window.location.reload(), 900);
+    }
+  });
+</script>
+
+{% elif active_tab == 'zalo' %}
+<!-- TAB 2: ZALO PERSONAL 1-CLICK COPILOT -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+  <section class="bg-white rounded-xl border border-slate-200 p-5">
+    <h2 class="font-bold text-base mb-1">Trợ lý Zalo cá nhân (An toàn 100%)</h2>
+    <p class="text-xs text-slate-500 mb-4">Cô copy tin nhắn khách từ Zalo hoặc dán ảnh (Ctrl+V) ảnh mẫu áo / ảnh chuyển khoản vào đây. AI kiểm tra kho & soạn sẵn câu trả lời để cô bấm copy gửi lại.</p>
+
+    <form id="zalo-form" class="space-y-3" enctype="multipart/form-data">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label for="zalo-name" class="block text-xs font-medium text-slate-700 mb-1">Tên khách Zalo</label>
+          <input id="zalo-name" name="customer_name" type="text" value="Chị Mai Zalo" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label for="zalo-phone" class="block text-xs font-medium text-slate-700 mb-1">SĐT (nếu có)</label>
+          <input id="zalo-phone" name="phone" type="text" placeholder="09xx..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+      </div>
+      <div>
+        <label for="zalo-text" class="block text-xs font-medium text-slate-700 mb-1">Tin nhắn khách gửi (hoặc Ctrl+V dán ảnh vào trang)</label>
+        <textarea id="zalo-text" name="text" rows="4" placeholder="VD: Em cao 1m58 nặng 54kg mặc AT01 màu trắng size gì cô? Ship về Bình Dương bao nhiêu?" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></textarea>
+      </div>
+      <div>
+        <label for="zalo-image" class="block text-xs font-medium text-slate-700 mb-1">Ảnh khách gửi (ảnh chụp màn hình live / ảnh bill chuyển khoản)</label>
+        <input id="zalo-image" name="image" type="file" accept="image/*" class="w-full text-xs text-slate-600" />
+        <p id="paste-hint" class="text-xs text-slate-400 mt-1">Mẹo: Cô có thể bấm Ctrl+V (hoặc Cmd+V) trực tiếp ảnh vừa chụp từ Zalo PC.</p>
+      </div>
+      <button type="submit" class="w-full py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-semibold text-sm">
+        AI Kiểm tra kho & Soạn câu trả lời
+      </button>
+    </form>
+  </section>
+
+  <section class="bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between">
+    <div>
+      <h2 class="font-bold text-base mb-1">Câu trả lời gợi ý cho cô</h2>
+      <p class="text-xs text-slate-500 mb-3">Giá & tồn kho được đối chiếu trực tiếp từ kho SQL (không tự bịa).</p>
+      <textarea id="zalo-reply-box" rows="7" class="w-full rounded-lg border border-slate-300 bg-slate-50 p-3 text-sm" placeholder="Kết quả từ AI sẽ hiện tại đây..."></textarea>
+      <div id="zalo-meta" class="mt-3 text-xs text-slate-600 space-y-1"></div>
+    </div>
+    <div class="mt-4 flex gap-2">
+      <button type="button" onclick="copyText('zalo-reply-box', this)" class="flex-1 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm">
+        Copy trả lời sang Zalo
+      </button>
+    </div>
+  </section>
+</div>
+
+<script>
+  let pastedBlob = null;
+  window.addEventListener('paste', (event) => {
+    const items = event.clipboardData?.items || [];
+    for (const item of items) {
+      if (item.type.startsWith('image/')) {
+        pastedBlob = item.getAsFile();
+        document.getElementById('paste-hint').innerText = 'Đã dán 1 ảnh từ clipboard! Bấm nút bên dưới để AI phân tích.';
+        document.getElementById('paste-hint').classList.add('text-emerald-700', 'font-medium');
+      }
+    }
+  });
+
+  document.getElementById('zalo-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    if (pastedBlob && !fd.get('image')?.name) {
+      fd.set('image', pastedBlob, 'pasted.png');
+    }
+    document.getElementById('zalo-reply-box').value = 'AI đang kiểm tra kho và soạn câu trả lời...';
+    const res = await fetch('/api/zalo-copilot', { method: 'POST', body: fd });
+    const data = await res.json();
+    document.getElementById('zalo-reply-box').value = data.suggested_reply || data.detail || '';
+    document.getElementById('zalo-meta').innerHTML =
+      `<div><strong>Phân loại:</strong> ${data.intent || '-'} · <strong>Model:</strong> ${data.model_used || '-'} (${data.latency_ms || 0}ms)</div>` +
+      (data.matched_products?.length ? `<div><strong>Mã áo liên quan:</strong> ${data.matched_products.join(', ')}</div>` : '') +
+      (data.approval_reason ? `<div class="text-rose-700 font-medium"><strong>Cảnh báo:</strong> ${data.approval_reason}</div>` : '');
+    pastedBlob = null;
+  });
+</script>
+
+{% elif active_tab == 'messenger' %}
+<!-- TAB 3: FACEBOOK FANPAGE MESSENGER INBOX -->
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+  <section class="bg-white rounded-xl border border-slate-200 p-5">
+    <h2 class="font-bold text-base mb-1">Giả lập Inbox Fanpage (Messenger)</h2>
+    <p class="text-xs text-slate-500 mb-4">Kiểm tra Multi-turn, Auto-Reply (khi tin cậy >= 90% trong cửa sổ 24h) và cơ chế <strong>Human Takeover</strong> (AI tự dừng 30 phút khi cô nhảy vào chat tay).</p>
+
+    <form id="msg-sim-form" class="space-y-3">
+      <div>
+        <label for="msg-name" class="block text-xs font-medium text-slate-700 mb-1">Tên khách Messenger</label>
+        <input id="msg-name" type="text" value="Chị Thu Hà" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+      </div>
+      <div>
+        <label for="msg-uid" class="block text-xs font-medium text-slate-700 mb-1">Customer PSID (cùng ID với Live để tự khớp đơn)</label>
+        <input id="msg-uid" type="text" value="fb_thuha_01" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+      </div>
+      <div>
+        <label for="msg-text" class="block text-xs font-medium text-slate-700 mb-1">Nội dung tin nhắn</label>
+        <textarea id="msg-text" rows="3" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">Địa chỉ em ở 123 Lê Lợi Quận 1 TP HCM, SĐT 0909123456</textarea>
+      </div>
+      <label class="flex items-center gap-2 text-xs text-slate-700">
+        <input id="msg-echo" type="checkbox" class="rounded border-slate-300" />
+        Giả lập cô Lan tự trả lời tay (<code>is_echo=true</code> → AI tạm dừng 30 phút)
+      </label>
+      <button type="submit" class="w-full py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-semibold text-sm">
+        Gửi tin Messenger
+      </button>
+    </form>
+    <div id="msg-sim-result" class="mt-4 hidden rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs space-y-1.5"></div>
+  </section>
+
+  <section class="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-5">
+    <h2 class="font-bold text-base mb-3">Lịch sử hội thoại gần nhất</h2>
+    <div class="space-y-3 max-h-[520px] overflow-y-auto">
+      {% for m in recent_messages %}
+      <div class="p-3 rounded-lg border border-slate-200 bg-slate-50 text-xs space-y-1">
+        <div class="flex justify-between text-slate-500">
+          <span><strong>{{ m.conversation.channel }}</strong> · {{ m.conversation.customer.name if m.conversation and m.conversation.customer else 'Khách' }} ({{ m.sender }})</span>
+          <span>{{ m.intent or '-' }} · {{ "%.0f"|format((m.confidence or 0)*100) }}%</span>
+        </div>
+        <div class="text-slate-800"><strong>Khách:</strong> {{ m.masked_content or m.content }}</div>
+        {% if m.suggested_reply %}
+          <div class="text-blue-900 bg-blue-50 p-2 rounded"><strong>AI:</strong> {{ m.suggested_reply }}</div>
+        {% endif %}
+      </div>
+      {% else %}
+      <p class="text-sm text-slate-500">Chưa có tin nhắn nào.</p>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<script>
+  document.getElementById('msg-sim-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const box = document.getElementById('msg-sim-result');
+    box.classList.remove('hidden');
+    box.innerText = 'Đang xử lý...';
+    const res = await fetch('/api/simulate/messenger', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customer_name: document.getElementById('msg-name').value,
+        external_user_id: document.getElementById('msg-uid').value,
+        text: document.getElementById('msg-text').value,
+        is_echo: document.getElementById('msg-echo').checked,
+      }),
+    });
+    const data = await res.json();
+    box.innerHTML =
+      `<div><strong>Auto-Reply:</strong> ${data.auto_reply_allowed ? 'Có (trong cửa sổ 24h)' : 'Không'} · <strong>AI Paused:</strong> ${data.ai_paused}</div>` +
+      (data.suggested_reply ? `<div><strong>Trả lời:</strong> ${data.suggested_reply}</div>` : '') +
+      (data.approval_reason ? `<div class="text-amber-700"><strong>Lý do:</strong> ${data.approval_reason}</div>` : '');
+    setTimeout(() => window.location.reload(), 900);
+  });
+</script>
+
+{% elif active_tab == 'inventory' %}
+<!-- TAB 4: INVENTORY & EXCEL SYNC -->
+<div class="space-y-6">
+  <section class="bg-white rounded-xl border border-slate-200 p-5 flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <h2 class="font-bold text-base">Đồng bộ kho áo thun bằng Excel (.xlsx)</h2>
+      <p class="text-xs text-slate-500 mt-0.5">Cô tải file Excel mẫu, điền tồn kho mới rồi tải lên — AI lập tức cập nhật kho mà không cần nhập tay từng dòng.</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="/api/excel/template" class="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold">
+        Tải file Excel mẫu
+      </a>
+      <form id="excel-upload-form" class="flex items-center gap-2">
+        <input id="excel-file" type="file" accept=".xlsx" required class="text-xs" />
+        <button type="submit" class="px-3.5 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold">
+          Tải Excel lên
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <section>
+    <h2 id="inv-table-caption" class="font-bold text-base mb-3">Tồn kho hiện tại ({{ products|length }} mẫu áo)</h2>
+    <div tabindex="0" role="region" aria-labelledby="inv-table-caption" class="table-wrapper">
+      <table class="sp-table">
+        <caption class="sr-only">Bảng tồn kho sản phẩm áo thun</caption>
+        <thead>
+          <tr>
+            <th>Mã áo</th>
+            <th>Tên & Chất vải</th>
+            <th>Giá bán</th>
+            <th>Tồn kho theo Màu / Size</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in products %}
+          <tr>
+            <th>{{ p.code }}</th>
+            <td data-label="Tên & Chất vải">
+              <div class="font-medium">{{ p.name }}</div>
+              <div class="text-xs text-slate-500">{{ p.fabric }}</div>
+            </td>
+            <td data-label="Giá bán" class="font-semibold">{{ "{:,}".format(p.price_vnd) }}đ</td>
+            <td data-label="Tồn kho">
+              <div class="flex flex-wrap gap-1.5">
+                {% for v in p.variants %}
+                  <span class="px-2 py-0.5 rounded text-xs border {% if v.available_qty > 0 %}bg-emerald-50 border-emerald-200 text-emerald-800{% else %}bg-rose-50 border-rose-200 text-rose-700{% endif %}">
+                    {{ v.color }} · {{ v.size }}: <strong>{{ v.available_qty }}</strong>{% if v.reserved_qty > 0 %} (giữ {{ v.reserved_qty }}){% endif %}
+                  </span>
+                {% endfor %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+  document.getElementById('excel-upload-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fileInput = document.getElementById('excel-file');
+    if (!fileInput.files.length) return;
+    const fd = new FormData();
+    fd.append('file', fileInput.files[0]);
+    const res = await fetch('/api/excel/import', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (res.ok) {
+      alert(`Đã cập nhật kho thành công! Thêm mới ${data.imported_products} mẫu, cập nhật ${data.updated_variants} biến thể.`);
+      window.location.reload();
+    } else {
+      alert(data.detail || 'Lỗi đọc file Excel');
+    }
+  });
+</script>
+
+{% elif active_tab == 'approvals' %}
+<!-- TAB 5: HUMAN-IN-THE-LOOP APPROVAL QUEUE -->
+<section class="bg-white rounded-xl border border-slate-200 p-5">
+  <h2 class="font-bold text-base mb-1">Hàng chờ cô Lan duyệt (Human-in-the-loop)</h2>
+  <p class="text-xs text-slate-500 mb-4">Các ca nhạy cảm (khiếu nại, mặc cả, đổi trả, ảnh chuyển khoản, hết size) được Guardrails chặn tự gửi để cô kiểm tra trước.</p>
+
+  <div class="space-y-3">
+    {% for a in approvals %}
+    <div class="p-4 rounded-xl border border-rose-200 bg-rose-50/40 space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="text-xs font-bold text-rose-700">{{ a.approval_reason or 'Cần duyệt thủ công' }}</span>
+        <span class="text-xs text-slate-500">{{ a.conversation.channel }} · {{ a.created_at.strftime('%H:%M %d/%m') }}</span>
+      </div>
+      <div class="text-sm"><strong>Khách nhắn:</strong> {{ a.content }}</div>
+      <div class="text-sm bg-white p-2.5 rounded border border-slate-200">
+        <strong>Câu trả lời AI đề xuất:</strong> {{ a.suggested_reply }}
+      </div>
+      <div class="flex gap-2">
+        <button type="button" onclick="postAction('/api/approvals/{{ a.id }}/approve')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+          Đánh dấu đã xử lý
+        </button>
+      </div>
+    </div>
+    {% else %}
+    <p class="text-sm text-slate-500 py-6 text-center">Tuyệt vời! Hiện không có tin nhắn nhạy cảm nào đang chờ duyệt.</p>
+    {% endfor %}
+  </div>
+</section>
+
+{% elif active_tab == 'metrics' %}
+<!-- TAB 6: OBSERVABILITY & AI TRACES -->
+<section class="space-y-4">
+  <div class="bg-white rounded-xl border border-slate-200 p-5 flex flex-wrap justify-between items-center gap-4">
+    <div>
+      <h2 class="font-bold text-base">AI Observability & Cost Tracking</h2>
+      <p class="text-xs text-slate-500">Mọi SĐT trong log đều được che tự động (PII Masking) trước khi lưu trữ.</p>
+    </div>
+    <div class="text-right">
+      <div class="text-xs text-slate-500">Tổng chi phí API ước tính</div>
+      <div class="text-xl font-bold text-emerald-700">${{ "%.6f"|format(metrics.total_cost_usd) }} USD</div>
+    </div>
+  </div>
+
+  <div tabindex="0" role="region" aria-label="Nhật ký xử lý AI" class="table-wrapper">
+    <table class="sp-table">
+      <caption class="sr-only">Nhật ký AI Traces</caption>
+      <thead>
+        <tr>
+          <th>Kênh</th>
+          <th>Intent</th>
+          <th>Model / Route</th>
+          <th>Nội dung (đã che PII)</th>
+          <th>Độ trễ</th>
+          <th>Chi phí</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in traces %}
+        <tr>
+          <th>{{ t.channel }}</th>
+          <td data-label="Intent">{{ t.intent }}</td>
+          <td data-label="Model">
+            <span class="px-2 py-0.5 rounded text-xs bg-slate-100">{{ t.model_used }}</span>
+          </td>
+          <td data-label="Nội dung" class="text-xs">{{ t.masked_input }}</td>
+          <td data-label="Độ trễ">{{ t.latency_ms }}ms</td>
+          <td data-label="Chi phí">${{ "%.6f"|format(t.estimated_cost_usd) }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="6" class="text-center text-slate-500 py-8">Chưa có trace nào. Hãy gửi vài tin nhắn ở tab Live FB hoặc Zalo Copilot!</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% endblock %}

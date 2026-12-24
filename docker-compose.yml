@@ -1,0 +1,32 @@
+# Optional production stack with PostgreSQL + pgvector
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: shoppilot
+      POSTGRES_PASSWORD: shoppilot_dev_password
+      POSTGRES_DB: shoppilot
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shoppilot"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    ports:
+      - "8000:8080"
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: "postgresql+asyncpg://shoppilot:shoppilot_dev_password@db:5432/shoppilot"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
